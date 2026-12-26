@@ -16,6 +16,14 @@ El generador necesita la copia legal de DS2 SotFS para Xbox 360, disco 1, extra�
 
 El script comprueba el SHA-1 fijado en `tools/versions.env` antes de generar C++. No se debe subir ese ejecutable a un repositorio público, a un artefacto público ni incluirlo en el APK. El APK no contiene el juego; el usuario importa sus archivos desde el launcher.
 
+## Comando automatizado
+
+El repositorio incluye `tools/build-poco-c71-ds2-debug.sh`, que comprueba el XEX y el entorno, prepara el SDK, genera DS2 y ejecuta la compilación Debug DS2-only en una sola llamada:
+
+```bash
+bash tools/build-poco-c71-ds2-debug.sh
+```
+
 ## Preparar SDK y generar solo DS2
 
 Desde la raíz del repositorio:

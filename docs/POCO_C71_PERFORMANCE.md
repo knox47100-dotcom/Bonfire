@@ -25,6 +25,8 @@ Remova a linha para voltar ao driver Vulkan do sistema no DS2 do POCO C71.
 
 ## Compilação
 
+Para gerar uma APK Debug nativa que contém DS2 sem compilar DS1/DS1 PC/DS3, consulte [POCO_C71_BUILD_DS2.md](POCO_C71_BUILD_DS2.md) e execute `bash tools/build-poco-c71-ds2-debug.sh` num ambiente Linux x86-64 configurado. O script não baixa nem inclui o XEX do jogo; exige a cópia legal em `assets/ds2/Default.xex`.
+
 O perfil é parte do APK principal; não existe APK de diagnóstico separado. A compilação Release completa ainda exige os diretórios locais que o repositório não versiona: `external/rexglue-sdk`, `generated/`, os assets legais do jogo e os componentes DS1 PC/DS3 exigidos pela configuração Release atual. Não marque o perfil como validado até instalar a APK e medir o DS2 no próprio POCO C71.
 
 ## Critério de aceitação no aparelho

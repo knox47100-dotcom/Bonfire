@@ -41,6 +41,7 @@ enum class InternalResolution(
             scale >= 3 -> P2160
             scale == 2 && guestHeight == 540 -> P1080
             scale == 2 -> P1440
+            scale == 1 && guestHeight == 360 -> P360
             scale == 1 && guestHeight == 540 -> P540
             percent <= 60 -> P360
             percent <= 85 -> P540
@@ -223,6 +224,19 @@ data class GameConfig(
 
     fun toToml(game: SoulsGame): Map<String, Any> {
         val res = resolution.forGame(game)
+        // On the C71, use DS2's native scene-size hook at 360p/540p. This reduces the
+        // game's color/depth targets and post-processing, not just the final presentation size.
+        val c71NativeDs2Height = if (isPocoC71() && game == SoulsGame.DS2) {
+            when (res) {
+                InternalResolution.P360 -> 360
+                InternalResolution.P540 -> 540
+                else -> res.guestHeight
+            }
+        } else {
+            res.guestHeight
+        }
+        val c71NativeDs2LowResolution = isPocoC71() && game == SoulsGame.DS2 &&
+            c71NativeDs2Height in 360..540
         val opt = !safeGpu
         val adreno = DriverRepository.isAdreno()
         val isMali = DriverRepository.isMali(probe = true)
@@ -238,7 +252,7 @@ data class GameConfig(
             "log_file" to AppPaths.lastRunLog(game).absolutePath,
             "draw_resolution_scale_x" to res.scale.coerceIn(1, 3),
             "draw_resolution_scale_y" to res.scale.coerceIn(1, 3),
-            "draw_resolution_percent" to if (isPocoC71() && game == SoulsGame.DS2 && res == InternalResolution.P540) 100 else res.percent,
+            "draw_resolution_percent" to if (c71NativeDs2LowResolution) 100 else res.percent,
             "souls_drs_min_percent" to (if (dynamicResolution && res.scale == 1 && res.percent > 50) 50 else 0),
             "present_effect" to presentEffect,
             "present_fsr_quality_mode" to fsrQuality,
@@ -248,7 +262,7 @@ data class GameConfig(
             "anisotropic_override" to anisotropic.coerceIn(-1, 5),
             "souls_fps_limit" to if (game == SoulsGame.DS1) 30 else frameRate.coerceIn(0, 60),
             *(when (game) {
-                SoulsGame.DS2 -> arrayOf("ds2_render_height" to if (isPocoC71() && res == InternalResolution.P540) 540 else res.guestHeight)
+                SoulsGame.DS2 -> arrayOf("ds2_render_height" to c71NativeDs2Height)
                 SoulsGame.DS1 -> arrayOf("ds1_render_height" to res.guestHeight)
                 else -> emptyArray()
             }),

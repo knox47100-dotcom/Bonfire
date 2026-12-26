@@ -443,7 +443,7 @@ public class GameActivity extends SDLActivity {
         setEnv("REX_SOULS_FPS_LIMIT", "30");
         setEnv("REX_VULKAN_ASYNC_SKIP_INCOMPLETE_FRAMES", "false");
         setEnv("REX_SOULS_ASYNC_NO_PLACEHOLDER", "true");
-        Log.i(TAG, "POCO C71 DS2 performance profile active: system Vulkan, async shader/pipeline path, 500 us GPU-ring wait; game resolution and UI scale unchanged");
+        Log.i(TAG, "POCO C71 DS2 performance profile active: async shader/pipeline path, 500 us GPU-ring wait; custom Vulkan driver opt-in is controlled by cvars.txt; game resolution and UI scale unchanged");
     }
 
     private void installCustomVulkanDriver(File appDir) {

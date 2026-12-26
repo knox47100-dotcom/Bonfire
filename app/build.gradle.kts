@@ -126,7 +126,7 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
 
-        if (!uiOnly) {
+        if (!uiOnly && !usePrebuiltNative) {
             externalNativeBuild {
                 cmake {
                     arguments += listOf(

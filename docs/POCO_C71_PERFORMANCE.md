@@ -10,7 +10,7 @@ Este perfil altera apenas o arranque do **Dark Souls II** no POCO C71 (`25028PC0
 - **Áudio:** mantém as prioridades FMOD definidas pelo próprio motor; não força `nice` negativo no Android, pois isso pode ser recusado pelo sistema sem `CAP_SYS_NICE`.
 - **Ritmo de quadros e ADPF:** mantém o limite real de 30 FPS e alinha também o alvo do Android Dynamic Performance Framework a 30 FPS. Isso evita pedir ao sistema que sostenga 60 FPS quando el perfil está limitando el juego a 30.
 - **DS2 em 540p nativo:** o perfil recomendado do C71 passa a usar o preset LIGHT. Quando a resolução 540p está selecionada, o launcher grava `ds2_render_height=540` e `draw_resolution_percent=100`, fazendo o próprio DS2 criar alvos de 960×540 em vez de renderizar a cena em 1280×720 e apenas reduzir a imagem final. O código do hook redimensiona também os alvos de cor/profundidade e o pós-processamento; a economia real no T615 ainda precisa ser medida. A leitura do TOML reconhece esse modo depois de reiniciar.
-- **Imagem:** não altera a resolução escolhida no TOML, o percentual de renderização, a escala da interface, o HUD ou a nitidez dos textos.
+- **Interface:** não reduz a escala da interface, HUD ou nitidez dos textos. O preset LIGHT usa 540p nativo no DS2 para reduzir o custo da cena 3D.
 
 ## Como voltar a usar um driver alternativo
 

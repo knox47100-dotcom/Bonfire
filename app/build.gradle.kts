@@ -32,7 +32,19 @@ val isReleaseTask = gradle.startParameter.taskNames.any {
 }
 val hasNativeReady = rootProject.file("external/rexglue-sdk/CMakeLists.txt").isFile &&
     (rootProject.file("generated/ds1/sources.cmake").isFile || rootProject.file("generated/ds2/sources.cmake").isFile)
-val uiOnly = when (project.findProperty("ds.uiOnly") as String?) {
+// Prebuilt mode reuses the official Bonfire native runtime libraries and rebuilds only
+// the Android/Kotlin layer. This is useful for device-specific Java/Kotlin tuning without
+// requiring the private/local XEX codegen inputs on the CI runner.
+val usePrebuiltNative = (project.findProperty("ds.usePrebuiltNative") as String?) == "true"
+val prebuiltNativeDir = rootProject.file("app/build/prebuilt-native/jniLibs")
+val prebuiltAssetsDir = rootProject.file("app/build/prebuilt-native/assets")
+if (usePrebuiltNative) {
+    val abiDir = File(prebuiltNativeDir, "arm64-v8a")
+    val required = listOf("libSDL3.so", "librexruntime.so", "librexgpu-xenos.so", "libgame_ds2.so")
+    val missing = required.filter { !File(abiDir, it).isFile }
+    check(missing.isEmpty()) { "Prebuilt Bonfire runtime is incomplete; missing: ${missing.joinToString()}" }
+}
+val uiOnly = if (usePrebuiltNative) false else when (project.findProperty("ds.uiOnly") as String?) {
     "true" -> {
         check(!isReleaseTask) { "PROIBIDO compilar Release com -Pds.uiOnly=true: todo APK Release deve empacotar todos os motores." }
         true
@@ -55,7 +67,7 @@ val buildDs2 = !uiOnly && when (project.findProperty("ds.buildDs2") as String?) 
     "true" -> true
     "false" -> false
     else -> isReleaseTask
-} && ds2Sources.isFile
+} && (ds2Sources.isFile || usePrebuiltNative)
 val march = (project.findProperty("ds.march") as String?) ?: "armv8-a"
 // DS1 PC (DFDRecomp + DXVK): em Release entra automaticamente; em debug use -Pds.buildDs1Pc=true.
 // DXVK do DS1 PC: "auto" (padrao) empacota os dois e o runtime escolhe no boot (2.7.1 com Vulkan 1.3 +
@@ -141,7 +153,7 @@ android {
         }
     }
 
-    if (!uiOnly) {
+    if (!uiOnly && !usePrebuiltNative) {
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
@@ -152,6 +164,10 @@ android {
 
     sourceSets {
         getByName("main") {
+            if (usePrebuiltNative) {
+                jniLibs.srcDir(prebuiltNativeDir)
+                assets.srcDir(prebuiltAssetsDir)
+            }
             if (buildDs1Pc) jniLibs.srcDir(ds1PcJniDir)
             if (buildDs3) {
                 jniLibs.srcDir(ds3JniDir)

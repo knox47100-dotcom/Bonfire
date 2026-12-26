@@ -1,5 +1,6 @@
 package com.dfdx047.bonfire.data
 
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import com.dfdx047.bonfire.drivers.DriverRepository
 import com.dfdx047.bonfire.drivers.TurnipSupport
@@ -236,7 +237,7 @@ data class GameConfig(
             "log_file" to AppPaths.lastRunLog(game).absolutePath,
             "draw_resolution_scale_x" to res.scale.coerceIn(1, 3),
             "draw_resolution_scale_y" to res.scale.coerceIn(1, 3),
-            "draw_resolution_percent" to res.percent,
+            "draw_resolution_percent" to if (isPocoC71() && game == SoulsGame.DS2 && res == InternalResolution.P540) 100 else res.percent,
             "souls_drs_min_percent" to (if (dynamicResolution && res.scale == 1 && res.percent > 50) 50 else 0),
             "present_effect" to presentEffect,
             "present_fsr_quality_mode" to fsrQuality,
@@ -246,7 +247,7 @@ data class GameConfig(
             "anisotropic_override" to anisotropic.coerceIn(-1, 5),
             "souls_fps_limit" to if (game == SoulsGame.DS1) 30 else frameRate.coerceIn(0, 60),
             *(when (game) {
-                SoulsGame.DS2 -> arrayOf("ds2_render_height" to res.guestHeight)
+                SoulsGame.DS2 -> arrayOf("ds2_render_height" to if (isPocoC71() && res == InternalResolution.P540) 540 else res.guestHeight)
                 SoulsGame.DS1 -> arrayOf("ds1_render_height" to res.guestHeight)
                 else -> emptyArray()
             }),
@@ -352,7 +353,20 @@ data class GameConfig(
     }
 
     companion object {
+        private fun isPocoC71(): Boolean {
+            val manufacturer = Build.MANUFACTURER.orEmpty()
+            val model = Build.MODEL.orEmpty()
+            val device = Build.DEVICE.orEmpty()
+            return manufacturer.equals("Xiaomi", ignoreCase = true) &&
+                (model.equals("25028PC03G", ignoreCase = true) ||
+                 model.equals("POCO C71", ignoreCase = true) ||
+                 device.equals("serenity", ignoreCase = true))
+        }
+
         fun recommendedPreset(): GraphicsPreset {
+            // DS2 uses native 960x540 render targets on the C71 instead of rendering at 720p
+            // and only shrinking the final image. This reduces EDRAM, resolve and post-process work.
+            if (isPocoC71()) return GraphicsPreset.LIGHT
             val gpu = TurnipSupport.detect()
             val adreno = if (gpu.adreno > 0) gpu.adreno else {
                 Regex("Adreno.*?(\\d{3})", RegexOption.IGNORE_CASE)

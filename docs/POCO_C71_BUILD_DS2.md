@@ -2,6 +2,20 @@
 
 Esta ruta crea una **APK Debug nativa de Bonfire con DS2**. Omite DS1 Xbox, DS1 PC/DXVK y DS3 para reducir tiempo de compilación, dependencias y tamaño. No es un APK UI-only ni un motor sustituido: incluye `libgame_ds2.so` compilada desde ReXGlue.
 
+## Opción sin PC: compilar en GitHub Codespaces desde el navegador
+
+GitHub permite crear un entorno Linux en la nube desde una rama y trabajar en él con VS Code en el navegador. Las cuentas personales Free y Pro tienen una cuota mensual incluida; el uso que exceda esa cuota puede requerir configurar pago. Consulta el coste que GitHub muestra antes de crear el entorno.
+
+1. Abre la rama `perf/poco-c71-mali-g57` de este repositorio en GitHub.
+2. Pulsa **Code → Codespaces → Create codespace on perf/poco-c71-mali-g57**.
+3. Si te deja elegir máquina, usa una de al menos 4 núcleos y 16 GB de RAM; una máquina mayor puede ser necesaria si el C++ recompilado agota la memoria.
+4. Cuando abra VS Code en el navegador, abre el terminal integrado.
+5. Sube tu propio `Default.xex` a `assets/ds2/Default.xex` desde el explorador de archivos del Codespace. No lo añadas a Git ni lo publiques.
+6. Ejecuta `bash tools/build-poco-c71-ds2-debug.sh`.
+7. Si termina correctamente, descarga `app/build/outputs/apk/debug/app-debug.apk` desde el explorador de archivos de VS Code web.
+
+La creación desde una rama y el uso en navegador están documentados por GitHub. La disponibilidad y el precio de cada tamaño de máquina dependen de la cuenta y de los límites vigentes.
+
 ## Requisitos del entorno de compilación
 
 Usa Linux x86-64 (una máquina Linux o un entorno Linux remoto, por ejemplo un Codespace). El POCO C71 no es un entorno razonable para compilar este proyecto: el SDK y el C++ recompilado de DS2 requieren bastante RAM, espacio temporal y herramientas nativas.

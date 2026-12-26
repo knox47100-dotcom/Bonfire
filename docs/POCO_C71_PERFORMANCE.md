@@ -6,9 +6,9 @@ Este perfil altera apenas o arranque do **Dark Souls II** no POCO C71 (`25028PC0
 
 - **Driver Vulkan:** usa por padrão o driver Mali fornecido pelo sistema Android. O perfil não injeta a camada/driver Vulkan alternativo selecionado no launcher, pois o log fornecido para o C71 mostrou 5–10 FPS com MaliSX2 0.8.1, enquanto o log de comparação com o driver do sistema chegou ao limite de 30 FPS. Isso é uma hipótese de compatibilidade a validar no aparelho, não uma garantia de FPS.
 - **Shaders/pipelines:** mantém a compilação assíncrona já existente (`REX_ASYNC_SHADER_COMPILATION=true`), evita apresentar frames incompletos e permite que pipelines assíncronos usem o caminho sem placeholder síncrono.
-- **Espera da GPU do jogo:** mantém a espera por progresso do ring buffer em modo de sono e reduz o intervalo máximo de espera de 1000 para 500 microssegundos. É um compromisso entre latência de despertar e frequência de acordar a CPU.
-- **Áudio:** mantém a prioridade já implementada para mixer e stream FMOD.
-- **Ritmo de quadros:** mantém o limite real de 30 FPS do presenter.
+- **Espera da GPU do jogo:** mantém a espera por progresso do ring buffer em modo de sono. Conserva o intervalo padrão do motor (1000 microssegundos); o valor de 500 us foi removido porque era uma hipótese sem benchmark e poderia acordar a CPU mais vezes sem ganho real.
+- **Áudio:** mantém as prioridades FMOD definidas pelo próprio motor; não força `nice` negativo no Android, pois isso pode ser recusado pelo sistema sem `CAP_SYS_NICE`.
+- **Ritmo de quadros e ADPF:** mantém o limite real de 30 FPS e alinha também o alvo do Android Dynamic Performance Framework a 30 FPS. Isso evita pedir ao sistema que sostenga 60 FPS quando el perfil está limitando el juego a 30.
 - **Imagem:** não altera a resolução escolhida no TOML, o percentual de renderização, a escala da interface, o HUD ou a nitidez dos textos.
 
 ## Como voltar a usar um driver alternativo
@@ -29,7 +29,7 @@ O perfil é parte do APK principal; não existe APK de diagnóstico separado. A 
 
 - Iniciar o DS2 no mesmo save, zona, orientação, driver do sistema e resolução que geraram o log original.
 - Confirmar que o log indica o driver Vulkan Mali do sistema, não MaliSX2.
-- Confirmar que o perfil C71 foi ativado e que a espera do ring buffer usa 500 us.
+- Confirmar que o perfil C71 foi ativado e que a espera do ring buffer conserva o padrão de 1000 us.
 - Comparar FPS médio, 1% low, p95/p99 de frametime, contagem de frames acima de 50 ms, temperatura e consumo de RAM numa sessão de pelo menos 5 minutos.
 - Aceitar como ganho somente uma melhoria repetível sem corrupção gráfica, encerramentos, underruns de áudio nem perda de nitidez.
 

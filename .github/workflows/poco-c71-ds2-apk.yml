@@ -57,6 +57,19 @@ jobs:
           test -s app/build/prebuilt-native/jniLibs/arm64-v8a/librexruntime.so
           test -s app/build/prebuilt-native/jniLibs/arm64-v8a/librexgpu-xenos.so
 
+      - name: Fetch pinned SDL3 Android Java sources
+        run: |
+          set -euo pipefail
+          mkdir -p external/rexglue-sdk
+          git -C external/rexglue-sdk init
+          git -C external/rexglue-sdk remote add origin https://github.com/iExplosiveRage/rexglue-sdk.git
+          git -C external/rexglue-sdk sparse-checkout init --cone
+          git -C external/rexglue-sdk sparse-checkout set thirdparty/sdl3
+          git -C external/rexglue-sdk fetch --depth=1 origin 465f9ef502f96c3652b85daa223608920faf451a
+          git -C external/rexglue-sdk checkout --detach FETCH_HEAD
+          git -C external/rexglue-sdk submodule update --init --depth 1 thirdparty/sdl3
+          test -d external/rexglue-sdk/thirdparty/sdl3/android-project/app/src/main/java
+
       - name: Build optimized Android APK
         run: |
           chmod +x ./gradlew

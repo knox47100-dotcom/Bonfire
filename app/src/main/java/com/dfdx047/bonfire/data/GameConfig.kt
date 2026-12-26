@@ -379,9 +379,12 @@ data class GameConfig(
         }
 
         fun recommendedPreset(): GraphicsPreset {
-            // DS2 uses native 960x540 render targets on the C71 instead of rendering at 720p
-            // and only shrinking the final image. This reduces EDRAM, resolve and post-process work.
-            if (isPocoC71()) return GraphicsPreset.LIGHT
+            // The C71 has only 3 GB RAM. The supplied Mali-G57 trace shows memory pressure
+            // (available RAM falling below 150 MB, process RSS peaking near 1.8 GB) and
+            // long CPU-side command waits even while measured GPU work is much shorter.
+            // Start this device at the true low-cost 640x360 scene preset; users can raise
+            // it to 540p manually after checking stability in their own game area.
+            if (isPocoC71()) return GraphicsPreset.MINIMUM
             val gpu = TurnipSupport.detect()
             val adreno = if (gpu.adreno > 0) gpu.adreno else {
                 Regex("Adreno.*?(\\d{3})", RegexOption.IGNORE_CASE)

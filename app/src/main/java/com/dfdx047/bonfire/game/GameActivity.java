@@ -106,6 +106,7 @@ public class GameActivity extends SDLActivity {
 
         installCustomVulkanDriver(appDir);
         applyTurnipAutoEnv(appDir);
+        applyPocoC71Ds2PerformanceProfile();
         applyCvarOverrides(new File(appDir, "cvars.txt"));
         prepareLogFile(appDir);
 
@@ -392,6 +393,59 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /**
+     * POCO C71 / Unisoc T615: use the vendor Vulkan driver for DS2 by default.
+     *
+     * The supplied Bonfire log used the MaliSX2 custom layer and ran at 5-10 FPS, while
+     * the comparison APK log used the system Mali driver and reached its 30 FPS cap.
+     * This profile therefore avoids forcing an experimental/custom layer on this device.
+     * Advanced users can opt back in with:
+     *   env:BONFIRE_C71_USE_CUSTOM_DRIVER=true
+     * in cvars.txt. This does not change game resolution or UI rendering.
+     */
+    private boolean isPocoC71() {
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+        String device = Build.DEVICE == null ? "" : Build.DEVICE.trim();
+        return manufacturer.equalsIgnoreCase("Xiaomi") &&
+                (model.equalsIgnoreCase("25028PC03G") ||
+                 model.equalsIgnoreCase("POCO C71") ||
+                 device.equalsIgnoreCase("serenity"));
+    }
+
+    private boolean c71CustomDriverOptedIn(File appDir) {
+        File overrides = new File(appDir, "cvars.txt");
+        if (!overrides.isFile()) return false;
+        try (BufferedReader reader = new BufferedReader(new FileReader(overrides))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.equalsIgnoreCase("env:BONFIRE_C71_USE_CUSTOM_DRIVER=true")) return true;
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Could not read POCO C71 custom-driver opt-in", e);
+        }
+        return false;
+    }
+
+    /**
+     * Conservative DS2 tuning for the POCO C71's Mali-G57 and 3 GB RAM.
+     * User cvars.txt is applied afterwards and always wins over this profile.
+     */
+    private void applyPocoC71Ds2PerformanceProfile() {
+        if (mGame != SoulsGame.DS2 || !isPocoC71()) return;
+        setEnv("REX_DS2_GPU_WAIT_SLEEP", "true");
+        // Shorter wake interval reduces latency after the guest GPU ring advances.
+        // 500 us is a compromise: less wait latency than the 1000 us default without busy-spinning.
+        setEnv("REX_DS2_GPU_WAIT_MAX_US", "500");
+        setEnv("REX_DS2_FMOD_THREAD_NICE", "-10");
+        setEnv("REX_DS2_FMOD_STREAM_NICE", "-4");
+        setEnv("REX_SOULS_FPS_LIMIT", "30");
+        setEnv("REX_VULKAN_ASYNC_SKIP_INCOMPLETE_FRAMES", "false");
+        setEnv("REX_SOULS_ASYNC_NO_PLACEHOLDER", "true");
+        Log.i(TAG, "POCO C71 DS2 performance profile active: system Vulkan, async shader/pipeline path, 500 us GPU-ring wait; game resolution and UI scale unchanged");
+    }
+
     private void installCustomVulkanDriver(File appDir) {
         unsetEnv("REX_VULKAN_DRIVER_DIR");
         unsetEnv("REX_VULKAN_DRIVER_NAME");
@@ -399,6 +453,11 @@ public class GameActivity extends SDLActivity {
         unsetEnv("FD_DEV_FEATURES");
 
         File internalDir = new File(getFilesDir(), "driver");
+        if (mGame == SoulsGame.DS2 && isPocoC71() && !c71CustomDriverOptedIn(appDir)) {
+            deleteRecursively(internalDir);
+            Log.i(TAG, "POCO C71 DS2 profile: bypassing custom Vulkan driver; using the vendor system Mali driver");
+            return;
+        }
         File activeDir = new File(appDir, "driver");
         File failMarker = new File(activeDir, ".failed");
         if (failMarker.isFile()) {

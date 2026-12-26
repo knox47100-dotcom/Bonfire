@@ -132,7 +132,7 @@ public class GameActivity extends SDLActivity {
         }
         GameConfig loadedCfg = GameConfig.Companion.load(mGame);
         applyPreferredRefreshRate(loadedCfg);
-        int targetFps = (mGame == SoulsGame.DS1) ? 30 : (loadedCfg.getFrameRate() > 0 ? loadedCfg.getFrameRate() : 60);
+        int targetFps = performanceTargetFps(loadedCfg);
         mAdpf = new AdpfController(
                 this,
                 mGame,
@@ -242,7 +242,7 @@ public class GameActivity extends SDLActivity {
         runOnUiThread(() -> {
             applyPreferredRefreshRate(cfg);
             if (mAdpf != null) {
-                int fps = (mGame == SoulsGame.DS1) ? 30 : (cfg.getFrameRate() > 0 ? cfg.getFrameRate() : 60);
+                int fps = performanceTargetFps(cfg);
                 mAdpf.updateTargetFps(fps);
             }
         });
@@ -434,16 +434,24 @@ public class GameActivity extends SDLActivity {
      */
     private void applyPocoC71Ds2PerformanceProfile() {
         if (mGame != SoulsGame.DS2 || !isPocoC71()) return;
+        // Keep the native sleep-based GPU wait, but retain the engine's 1000 us default:
+        // 500 us was an unbenchmarked guess and would wake the CPU more often.
         setEnv("REX_DS2_GPU_WAIT_SLEEP", "true");
-        // Shorter wake interval reduces latency after the guest GPU ring advances.
-        // 500 us is a compromise: less wait latency than the 1000 us default without busy-spinning.
-        setEnv("REX_DS2_GPU_WAIT_MAX_US", "500");
-        setEnv("REX_DS2_FMOD_THREAD_NICE", "-10");
-        setEnv("REX_DS2_FMOD_STREAM_NICE", "-4");
+        // Keep game logic, presentation and ADPF aligned at a sustainable 30 FPS target.
         setEnv("REX_SOULS_FPS_LIMIT", "30");
+        // Avoid presenting incomplete frames and placeholder frames on the low-memory Mali path.
         setEnv("REX_VULKAN_ASYNC_SKIP_INCOMPLETE_FRAMES", "false");
         setEnv("REX_SOULS_ASYNC_NO_PLACEHOLDER", "true");
-        Log.i(TAG, "POCO C71 DS2 performance profile active: async shader/pipeline path, 500 us GPU-ring wait; custom Vulkan driver opt-in is controlled by cvars.txt; game resolution and UI scale unchanged");
+        Log.i(TAG, "POCO C71 DS2 profile active: system Mali driver by default, sleep-based GPU wait (engine default interval), 30 FPS target; user cvars.txt overrides this profile");
+    }
+
+    /**
+     * Keep Android's performance hints aligned with the actual game cap.
+     * The POCO C71 profile forces DS2 to 30 FPS even if an old config requests 60.
+     */
+    private int performanceTargetFps(GameConfig cfg) {
+        if (mGame == SoulsGame.DS1 || (mGame == SoulsGame.DS2 && isPocoC71())) return 30;
+        return cfg.getFrameRate() > 0 ? cfg.getFrameRate() : 60;
     }
 
     private void installCustomVulkanDriver(File appDir) {

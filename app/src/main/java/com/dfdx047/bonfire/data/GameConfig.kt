@@ -41,6 +41,7 @@ enum class InternalResolution(
             scale >= 3 -> P2160
             scale == 2 && guestHeight == 540 -> P1080
             scale == 2 -> P1440
+            scale == 1 && guestHeight == 540 -> P540
             percent <= 60 -> P360
             percent <= 85 -> P540
             else -> P720

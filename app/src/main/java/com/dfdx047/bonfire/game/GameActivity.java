@@ -107,6 +107,7 @@ public class GameActivity extends SDLActivity {
         installCustomVulkanDriver(appDir);
         applyTurnipAutoEnv(appDir);
         applyPocoC71Ds2PerformanceProfile();
+        applySustainedPerformanceMode();
         applyCvarOverrides(new File(appDir, "cvars.txt"));
         prepareLogFile(appDir);
 
@@ -443,6 +444,22 @@ public class GameActivity extends SDLActivity {
         setEnv("REX_VULKAN_ASYNC_SKIP_INCOMPLETE_FRAMES", "false");
         setEnv("REX_SOULS_ASYNC_NO_PLACEHOLDER", "true");
         Log.i(TAG, "POCO C71 DS2 profile active: system Mali driver by default, sleep-based GPU wait (engine default interval), 30 FPS target; user cvars.txt overrides this profile");
+    }
+
+    /**
+     * Request Android's sustained-performance mode only for DS2 on the POCO C71.
+     * This is a platform hint, not an overclock: unsupported devices ignore it and
+     * the vendor thermal manager remains in control. It may improve long-session
+     * consistency, but must be benchmarked because some vendors trade peak speed.
+     */
+    private void applySustainedPerformanceMode() {
+        if (mGame != SoulsGame.DS2 || !isPocoC71() || android.os.Build.VERSION.SDK_INT < 24) return;
+        try {
+            getWindow().setSustainedPerformanceMode(true);
+            Log.i(TAG, "POCO C71 DS2: requested Android sustained-performance mode");
+        } catch (Throwable t) {
+            Log.w(TAG, "Sustained-performance mode unavailable; continuing with vendor defaults", t);
+        }
     }
 
     /**

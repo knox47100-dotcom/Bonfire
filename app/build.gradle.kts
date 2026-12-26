@@ -37,7 +37,6 @@ val hasNativeReady = rootProject.file("external/rexglue-sdk/CMakeLists.txt").isF
 // requiring the private/local XEX codegen inputs on the CI runner.
 val usePrebuiltNative = (project.findProperty("ds.usePrebuiltNative") as String?) == "true"
 val prebuiltNativeDir = rootProject.file("app/build/prebuilt-native/jniLibs")
-val prebuiltAssetsDir = rootProject.file("app/build/prebuilt-native/assets")
 if (usePrebuiltNative) {
     val abiDir = File(prebuiltNativeDir, "arm64-v8a")
     val required = listOf("libSDL3.so", "librexruntime.so", "librexgpu-xenos.so", "libgame_ds2.so")
@@ -61,7 +60,7 @@ val ds3AotDir = rootProject.file((project.findProperty("ds.ds3AotDir") as String
 val ds3AotSo = File(ds3AotDir, "libbbaot.so")
 val ds3AotJson = File(ds3AotDir, "libbbaot.json")
 
-val buildDs1 = !uiOnly && (project.findProperty("ds.buildDs1") as String?) != "false" && ds1Sources.isFile
+val buildDs1 = !uiOnly && (project.findProperty("ds.buildDs1") as String?) != "false" && (ds1Sources.isFile || usePrebuiltNative)
 // Em Release, todos os motores (DS1, DS2, DS1 PC + DXVK e DS3 + Mali layer) sao obrigatorios por padrao.
 val buildDs2 = !uiOnly && when (project.findProperty("ds.buildDs2") as String?) {
     "true" -> true
@@ -108,7 +107,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.dfdx047.bonfire"
+        applicationId = if (usePrebuiltNative) "com.dfdx047.bonfire.c71" else "com.dfdx047.bonfire"
         minSdk = 30
         targetSdk = 35
         versionCode = 16
@@ -166,7 +165,6 @@ android {
         getByName("main") {
             if (usePrebuiltNative) {
                 jniLibs.srcDir(prebuiltNativeDir)
-                assets.srcDir(prebuiltAssetsDir)
             }
             if (buildDs1Pc) jniLibs.srcDir(ds1PcJniDir)
             if (buildDs3) {

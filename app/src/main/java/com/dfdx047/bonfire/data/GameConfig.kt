@@ -253,7 +253,7 @@ data class GameConfig(
             "draw_resolution_scale_x" to res.scale.coerceIn(1, 3),
             "draw_resolution_scale_y" to res.scale.coerceIn(1, 3),
             "draw_resolution_percent" to if (c71NativeDs2LowResolution) 100 else res.percent,
-            "souls_drs_min_percent" to (if (dynamicResolution && res.scale == 1 && res.percent > 50) 50 else 0),
+            "souls_drs_min_percent" to (if (dynamicResolution && !c71NativeDs2LowResolution && res.scale == 1 && res.percent > 50) 50 else 0),
             "present_effect" to presentEffect,
             "present_fsr_quality_mode" to fsrQuality,
             "present_fsr_sharpness_reduction" to fsrSharpness.coerceIn(0.0, 2.0),

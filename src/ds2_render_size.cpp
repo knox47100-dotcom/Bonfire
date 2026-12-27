@@ -22,8 +22,8 @@
 #include <cstdint>
 #include <cstring>
 
-REXCVAR_DEFINE_INT32(ds2_render_height, 0, "DS2",
-                     "Altura da tela do proprio jogo (0 = 720 do console; 540 = 960x540). No maximo os pixels do "
+REXCVAR_DEFINE_INT32(ds2_render_height, 360, "DS2",
+                     "Altura da tela do proprio jogo (360 = 640x360, perfil POCO C71; 0 = 720 do console; 540 = 960x540). "
                      "console. Vale no proximo boot")
     .range(0, 720);
 REXCVAR_DEFINE_INT32(ds2_render_width, 0, "DS2",

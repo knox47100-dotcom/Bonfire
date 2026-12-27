@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -94,3 +94,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish permanent GitHub Release download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: poco-c71-ds2-2026-12-26
+          name: Bonfire POCO C71 DS2 (2026-12-26)
+          body: |
+            Bonfire Android debug build for POCO C71 / Mali-G57.
+            Built from the optimized branch using the official Bonfire v0.6.2 native runtime.
+            This build is experimental and has not been performance-tested on the target device.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,5 +1,6 @@
 package com.dfdx047.bonfire.data
 
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import com.dfdx047.bonfire.drivers.DriverRepository
 import com.dfdx047.bonfire.drivers.TurnipSupport
@@ -40,6 +41,8 @@ enum class InternalResolution(
             scale >= 3 -> P2160
             scale == 2 && guestHeight == 540 -> P1080
             scale == 2 -> P1440
+            scale == 1 && guestHeight == 360 -> P360
+            scale == 1 && guestHeight == 540 -> P540
             percent <= 60 -> P360
             percent <= 85 -> P540
             else -> P720
@@ -221,6 +224,22 @@ data class GameConfig(
 
     fun toToml(game: SoulsGame): Map<String, Any> {
         val res = resolution.forGame(game)
+        // On the C71, use DS2's native scene-size hook at 360p/540p. This reduces the
+        // game's color/depth targets and post-processing, not just the final presentation size.
+        val c71NativeDs2Height = if (isPocoC71() && game == SoulsGame.DS2) {
+            when (res) {
+                InternalResolution.P360 -> 360
+                InternalResolution.P540 -> 540
+                else -> res.guestHeight
+            }
+        } else {
+            res.guestHeight
+        }
+        val c71NativeDs2LowResolution = isPocoC71() && game == SoulsGame.DS2 &&
+            c71NativeDs2Height in 360..540
+        // The C71 log explicitly reported MSAA=true while running at 4-8 FPS.
+        // Force the lowest-cost presentation path for this device/game only.
+        val c71Ds2Extreme = isPocoC71() && game == SoulsGame.DS2
         val opt = !safeGpu
         val adreno = DriverRepository.isAdreno()
         val isMali = DriverRepository.isMali(probe = true)
@@ -236,24 +255,24 @@ data class GameConfig(
             "log_file" to AppPaths.lastRunLog(game).absolutePath,
             "draw_resolution_scale_x" to res.scale.coerceIn(1, 3),
             "draw_resolution_scale_y" to res.scale.coerceIn(1, 3),
-            "draw_resolution_percent" to res.percent,
-            "souls_drs_min_percent" to (if (dynamicResolution && res.scale == 1 && res.percent > 50) 50 else 0),
-            "present_effect" to presentEffect,
+            "draw_resolution_percent" to if (c71NativeDs2LowResolution) 100 else res.percent,
+            "souls_drs_min_percent" to (if (dynamicResolution && !c71NativeDs2LowResolution && res.scale == 1 && res.percent > 50) 50 else 0),
+            "present_effect" to if (c71Ds2Extreme) "bilinear" else presentEffect,
             "present_fsr_quality_mode" to fsrQuality,
             "present_fsr_sharpness_reduction" to fsrSharpness.coerceIn(0.0, 2.0),
             "present_cas_additional_sharpness" to casSharpness.coerceIn(0.0, 1.0),
-            "swap_post_effect" to fxaa,
-            "anisotropic_override" to anisotropic.coerceIn(-1, 5),
+            "swap_post_effect" to if (c71Ds2Extreme) "none" else fxaa,
+            "anisotropic_override" to if (c71Ds2Extreme) 0 else anisotropic.coerceIn(-1, 5),
             "souls_fps_limit" to if (game == SoulsGame.DS1) 30 else frameRate.coerceIn(0, 60),
             *(when (game) {
-                SoulsGame.DS2 -> arrayOf("ds2_render_height" to res.guestHeight)
+                SoulsGame.DS2 -> arrayOf("ds2_render_height" to c71NativeDs2Height)
                 SoulsGame.DS1 -> arrayOf("ds1_render_height" to res.guestHeight)
                 else -> emptyArray()
             }),
-            "souls_zerofg_mode" to frameGen.value,
+            "souls_zerofg_mode" to if (c71Ds2Extreme) "off" else frameGen.value,
             "souls_zerofg_max_height" to frameGen.maxHeight,
             "souls_zerofg_multiplier" to (if (frameGenMultiplier >= 3) 4 else 2),
-            "dbz3_frame_interpolation" to (frameGen != FrameGenMode.OFF),
+            "dbz3_frame_interpolation" to (!c71Ds2Extreme && frameGen != FrameGenMode.OFF),
             "dbz3_frame_interpolation_quality" to frameGen.fallbackQuality,
             "dbz3_frameskip" to 0,
             "debug_overlay" to showFps,
@@ -321,9 +340,9 @@ data class GameConfig(
             "vulkan_allow_present_mode_mailbox" to (mobileLowOrMali && frameGen == FrameGenMode.OFF),
             "vulkan_allow_present_mode_immediate" to false,
             "vulkan_depth_4x_as_1x" to opt,
-            "vulkan_samples_as_pixels_simple_ps" to opt,
-            "msaa_4x_as_2x" to opt,
-            "native_2x_msaa" to true,
+            "vulkan_samples_as_pixels_simple_ps" to (opt && !c71Ds2Extreme),
+            "msaa_4x_as_2x" to (opt && !c71Ds2Extreme),
+            "native_2x_msaa" to !c71Ds2Extreme,
             "souls_host_2x_as_1x" to (opt && lowAdreno),
             "dbz3_clear_to_1x" to (opt && clearTo1x),
             "dbz3_render_into_texture" to (opt && (intoTexture || mobileLowOrMali)),
@@ -352,7 +371,23 @@ data class GameConfig(
     }
 
     companion object {
+        private fun isPocoC71(): Boolean {
+            val manufacturer = Build.MANUFACTURER.orEmpty()
+            val model = Build.MODEL.orEmpty()
+            val device = Build.DEVICE.orEmpty()
+            return manufacturer.equals("Xiaomi", ignoreCase = true) &&
+                (model.equals("25028PC03G", ignoreCase = true) ||
+                 model.equals("POCO C71", ignoreCase = true) ||
+                 device.equals("serenity", ignoreCase = true))
+        }
+
         fun recommendedPreset(): GraphicsPreset {
+            // The C71 has only 3 GB RAM. The supplied Mali-G57 trace shows memory pressure
+            // (available RAM falling below 150 MB, process RSS peaking near 1.8 GB) and
+            // long CPU-side command waits even while measured GPU work is much shorter.
+            // Start this device at the true low-cost 640x360 scene preset; users can raise
+            // it to 540p manually after checking stability in their own game area.
+            if (isPocoC71()) return GraphicsPreset.MINIMUM
             val gpu = TurnipSupport.detect()
             val adreno = if (gpu.adreno > 0) gpu.adreno else {
                 Regex("Adreno.*?(\\d{3})", RegexOption.IGNORE_CASE)

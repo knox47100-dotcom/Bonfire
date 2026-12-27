@@ -32,7 +32,18 @@ val isReleaseTask = gradle.startParameter.taskNames.any {
 }
 val hasNativeReady = rootProject.file("external/rexglue-sdk/CMakeLists.txt").isFile &&
     (rootProject.file("generated/ds1/sources.cmake").isFile || rootProject.file("generated/ds2/sources.cmake").isFile)
-val uiOnly = when (project.findProperty("ds.uiOnly") as String?) {
+// Prebuilt mode reuses the official Bonfire native runtime libraries and rebuilds only
+// the Android/Kotlin layer. This is useful for device-specific Java/Kotlin tuning without
+// requiring the private/local XEX codegen inputs on the CI runner.
+val usePrebuiltNative = (project.findProperty("ds.usePrebuiltNative") as String?) == "true"
+val prebuiltNativeDir = rootProject.file("app/build/prebuilt-native/jniLibs")
+if (usePrebuiltNative) {
+    val abiDir = File(prebuiltNativeDir, "arm64-v8a")
+    val required = listOf("libSDL3.so", "librexruntime.so", "librexgpu-xenos.so", "libgame_ds2.so")
+    val missing = required.filter { !File(abiDir, it).isFile }
+    check(missing.isEmpty()) { "Prebuilt Bonfire runtime is incomplete; missing: ${missing.joinToString()}" }
+}
+val uiOnly = if (usePrebuiltNative) false else when (project.findProperty("ds.uiOnly") as String?) {
     "true" -> {
         check(!isReleaseTask) { "PROIBIDO compilar Release com -Pds.uiOnly=true: todo APK Release deve empacotar todos os motores." }
         true
@@ -49,13 +60,13 @@ val ds3AotDir = rootProject.file((project.findProperty("ds.ds3AotDir") as String
 val ds3AotSo = File(ds3AotDir, "libbbaot.so")
 val ds3AotJson = File(ds3AotDir, "libbbaot.json")
 
-val buildDs1 = !uiOnly && (project.findProperty("ds.buildDs1") as String?) != "false" && ds1Sources.isFile
+val buildDs1 = !uiOnly && (project.findProperty("ds.buildDs1") as String?) != "false" && (ds1Sources.isFile || usePrebuiltNative)
 // Em Release, todos os motores (DS1, DS2, DS1 PC + DXVK e DS3 + Mali layer) sao obrigatorios por padrao.
 val buildDs2 = !uiOnly && when (project.findProperty("ds.buildDs2") as String?) {
     "true" -> true
     "false" -> false
     else -> isReleaseTask
-} && ds2Sources.isFile
+} && (ds2Sources.isFile || usePrebuiltNative)
 val march = (project.findProperty("ds.march") as String?) ?: "armv8-a"
 // DS1 PC (DFDRecomp + DXVK): em Release entra automaticamente; em debug use -Pds.buildDs1Pc=true.
 // DXVK do DS1 PC: "auto" (padrao) empacota os dois e o runtime escolhe no boot (2.7.1 com Vulkan 1.3 +
@@ -96,7 +107,7 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.dfdx047.bonfire"
+        applicationId = if (usePrebuiltNative) "com.dfdx047.bonfire.c71" else "com.dfdx047.bonfire"
         minSdk = 30
         targetSdk = 35
         versionCode = 16
@@ -114,7 +125,7 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
 
-        if (!uiOnly) {
+        if (!uiOnly && !usePrebuiltNative) {
             externalNativeBuild {
                 cmake {
                     arguments += listOf(
@@ -141,7 +152,7 @@ android {
         }
     }
 
-    if (!uiOnly) {
+    if (!uiOnly && !usePrebuiltNative) {
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
@@ -152,6 +163,9 @@ android {
 
     sourceSets {
         getByName("main") {
+            if (usePrebuiltNative) {
+                jniLibs.srcDir(prebuiltNativeDir)
+            }
             if (buildDs1Pc) jniLibs.srcDir(ds1PcJniDir)
             if (buildDs3) {
                 jniLibs.srcDir(ds3JniDir)

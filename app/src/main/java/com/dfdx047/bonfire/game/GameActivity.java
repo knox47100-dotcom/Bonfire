@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -106,6 +107,8 @@ public class GameActivity extends SDLActivity {
 
         installCustomVulkanDriver(appDir);
         applyTurnipAutoEnv(appDir);
+        applyPocoC71Ds2PerformanceProfile();
+        applySustainedPerformanceMode();
         applyCvarOverrides(new File(appDir, "cvars.txt"));
         prepareLogFile(appDir);
 
@@ -131,7 +134,7 @@ public class GameActivity extends SDLActivity {
         }
         GameConfig loadedCfg = GameConfig.Companion.load(mGame);
         applyPreferredRefreshRate(loadedCfg);
-        int targetFps = (mGame == SoulsGame.DS1) ? 30 : (loadedCfg.getFrameRate() > 0 ? loadedCfg.getFrameRate() : 60);
+        int targetFps = performanceTargetFps(loadedCfg);
         mAdpf = new AdpfController(
                 this,
                 mGame,
@@ -241,7 +244,7 @@ public class GameActivity extends SDLActivity {
         runOnUiThread(() -> {
             applyPreferredRefreshRate(cfg);
             if (mAdpf != null) {
-                int fps = (mGame == SoulsGame.DS1) ? 30 : (cfg.getFrameRate() > 0 ? cfg.getFrameRate() : 60);
+                int fps = performanceTargetFps(cfg);
                 mAdpf.updateTargetFps(fps);
             }
         });
@@ -392,6 +395,83 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /**
+     * POCO C71 / Unisoc T615: use the vendor Vulkan driver for DS2 by default.
+     *
+     * The supplied Bonfire log used the MaliSX2 custom layer and ran at 5-10 FPS, while
+     * the comparison APK log used the system Mali driver and reached its 30 FPS cap.
+     * This profile therefore avoids forcing an experimental/custom layer on this device.
+     * Advanced users can opt back in with:
+     *   env:BONFIRE_C71_USE_CUSTOM_DRIVER=true
+     * in cvars.txt. This does not change game resolution or UI rendering.
+     */
+    private boolean isPocoC71() {
+        String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+        String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+        String device = Build.DEVICE == null ? "" : Build.DEVICE.trim();
+        return manufacturer.equalsIgnoreCase("Xiaomi") &&
+                (model.equalsIgnoreCase("25028PC03G") ||
+                 model.equalsIgnoreCase("POCO C71") ||
+                 device.equalsIgnoreCase("serenity"));
+    }
+
+    private boolean c71CustomDriverOptedIn(File appDir) {
+        File overrides = new File(appDir, "cvars.txt");
+        if (!overrides.isFile()) return false;
+        try (BufferedReader reader = new BufferedReader(new FileReader(overrides))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.equalsIgnoreCase("env:BONFIRE_C71_USE_CUSTOM_DRIVER=true")) return true;
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Could not read POCO C71 custom-driver opt-in", e);
+        }
+        return false;
+    }
+
+    /**
+     * Conservative DS2 tuning for the POCO C71's Mali-G57 and 3 GB RAM.
+     * User cvars.txt is applied afterwards and always wins over this profile.
+     */
+    private void applyPocoC71Ds2PerformanceProfile() {
+        if (mGame != SoulsGame.DS2 || !isPocoC71()) return;
+        // Keep the native sleep-based GPU wait, but retain the engine's 1000 us default:
+        // 500 us was an unbenchmarked guess and would wake the CPU more often.
+        setEnv("REX_DS2_GPU_WAIT_SLEEP", "true");
+        // Keep game logic, presentation and ADPF aligned at a sustainable 30 FPS target.
+        setEnv("REX_SOULS_FPS_LIMIT", "30");
+        // Avoid presenting incomplete frames and placeholder frames on the low-memory Mali path.
+        setEnv("REX_VULKAN_ASYNC_SKIP_INCOMPLETE_FRAMES", "false");
+        setEnv("REX_SOULS_ASYNC_NO_PLACEHOLDER", "true");
+        Log.i(TAG, "POCO C71 DS2 profile active: system Mali driver by default, sleep-based GPU wait (engine default interval), 30 FPS target; user cvars.txt overrides this profile");
+    }
+
+    /**
+     * Request Android's sustained-performance mode only for DS2 on the POCO C71.
+     * This is a platform hint, not an overclock: unsupported devices ignore it and
+     * the vendor thermal manager remains in control. It may improve long-session
+     * consistency, but must be benchmarked because some vendors trade peak speed.
+     */
+    private void applySustainedPerformanceMode() {
+        if (mGame != SoulsGame.DS2 || !isPocoC71() || android.os.Build.VERSION.SDK_INT < 24) return;
+        try {
+            getWindow().setSustainedPerformanceMode(true);
+            Log.i(TAG, "POCO C71 DS2: requested Android sustained-performance mode");
+        } catch (Throwable t) {
+            Log.w(TAG, "Sustained-performance mode unavailable; continuing with vendor defaults", t);
+        }
+    }
+
+    /**
+     * Keep Android's performance hints aligned with the actual game cap.
+     * The POCO C71 profile forces DS2 to 30 FPS even if an old config requests 60.
+     */
+    private int performanceTargetFps(GameConfig cfg) {
+        if (mGame == SoulsGame.DS1 || (mGame == SoulsGame.DS2 && isPocoC71())) return 30;
+        return cfg.getFrameRate() > 0 ? cfg.getFrameRate() : 60;
+    }
+
     private void installCustomVulkanDriver(File appDir) {
         unsetEnv("REX_VULKAN_DRIVER_DIR");
         unsetEnv("REX_VULKAN_DRIVER_NAME");
@@ -399,6 +479,11 @@ public class GameActivity extends SDLActivity {
         unsetEnv("FD_DEV_FEATURES");
 
         File internalDir = new File(getFilesDir(), "driver");
+        if (mGame == SoulsGame.DS2 && isPocoC71() && !c71CustomDriverOptedIn(appDir)) {
+            deleteRecursively(internalDir);
+            Log.i(TAG, "POCO C71 DS2 profile: bypassing custom Vulkan driver; using the vendor system Mali driver");
+            return;
+        }
         File activeDir = new File(appDir, "driver");
         File failMarker = new File(activeDir, ".failed");
         if (failMarker.isFile()) {
